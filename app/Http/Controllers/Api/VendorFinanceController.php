@@ -19,7 +19,9 @@ class VendorFinanceController extends Controller
         $currencies = DB::table('vendor_ledger_entries')->where('vendor_id', $vendorId)->distinct()->pluck('currency')
             ->merge(DB::table('vendor_payout_requests')->where('vendor_id', $vendorId)->distinct()->pluck('currency'))
             ->filter()->unique()->values();
-        if ($currencies->isEmpty()) $currencies = collect(['USD']);
+        if ($currencies->isEmpty()) {
+            $currencies = collect(['USD']);
+        }
 
         $balances = $currencies->map(function ($currency) use ($vendorId) {
             $credits = (float) DB::table('vendor_ledger_entries')->where('vendor_id', $vendorId)->where('currency', $currency)->where('type', 'sale_credit')->sum('net_amount');
@@ -28,6 +30,7 @@ class VendorFinanceController extends Controller
             $reserved = (float) DB::table('vendor_payout_requests')->where('vendor_id', $vendorId)->where('currency', $currency)->whereIn('status', ['pending', 'approved'])->sum('amount');
             $gross = (float) DB::table('vendor_ledger_entries')->where('vendor_id', $vendorId)->where('currency', $currency)->where('type', 'sale_credit')->sum('gross_amount');
             $commission = (float) DB::table('vendor_ledger_entries')->where('vendor_id', $vendorId)->where('currency', $currency)->where('type', 'sale_credit')->sum('commission_amount');
+
             return [
                 'currency' => $currency,
                 'grossEarned' => $gross,
@@ -56,19 +59,23 @@ class VendorFinanceController extends Controller
     {
         $page = DB::table('vendor_ledger_entries')->where('vendor_id', $request->user()->id)
             ->orderByDesc('id')->paginate(min(max($request->integer('per_page', 25), 1), 100));
-        return ApiResponse::successResponse([
-            'data' => $page->items(),
-            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ], 'Vendor earnings ledger retrieved.');
+
+        return ApiResponse::paginatedDataResponse(
+            $page->items(),
+            ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'Vendor earnings ledger retrieved.'
+        );
     }
 
     public function payouts(Request $request)
     {
         $items = DB::table('vendor_payout_requests')->where('vendor_id', $request->user()->id)->orderByDesc('id')->paginate(min(max($request->integer('per_page', 20), 1), 100));
-        return ApiResponse::successResponse([
-            'data' => $items->items(),
-            'pagination' => ['current_page' => $items->currentPage(), 'last_page' => $items->lastPage(), 'per_page' => $items->perPage(), 'total' => $items->total()],
-        ], 'Vendor payout requests retrieved.');
+
+        return ApiResponse::paginatedDataResponse(
+            $items->items(),
+            ['current_page' => $items->currentPage(), 'last_page' => $items->lastPage(), 'per_page' => $items->perPage(), 'total' => $items->total()],
+            'Vendor payout requests retrieved.'
+        );
     }
 
     public function requestPayout(Request $request)
@@ -103,6 +110,7 @@ class VendorFinanceController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
             return ApiResponse::successResponse(DB::table('vendor_payout_requests')->where('id', $id)->first(), 'Payout request submitted for administrator review.');
         });
     }
@@ -112,16 +120,20 @@ class VendorFinanceController extends Controller
         $query = DB::table('vendor_payout_requests as p')
             ->join('users as u', 'u.id', '=', 'p.vendor_id')
             ->select('p.*', 'u.name as vendor_name', 'u.email as vendor_email');
-        if ($request->filled('status')) $query->where('p.status', $request->string('status')->toString());
+        if ($request->filled('status')) {
+            $query->where('p.status', $request->string('status')->toString());
+        }
         if ($request->filled('search')) {
-            $term = '%' . trim((string) $request->input('search')) . '%';
+            $term = '%'.trim((string) $request->input('search')).'%';
             $query->where(fn ($q) => $q->where('u.name', 'like', $term)->orWhere('u.email', 'like', $term));
         }
         $page = $query->orderByDesc('p.id')->paginate(min(max($request->integer('per_page', 20), 1), 100));
-        return ApiResponse::successResponse([
-            'data' => $page->items(),
-            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ], 'Marketplace payout requests retrieved.');
+
+        return ApiResponse::paginatedDataResponse(
+            $page->items(),
+            ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'Marketplace payout requests retrieved.'
+        );
     }
 
     public function reviewPayout(Request $request, int $id)
@@ -145,7 +157,7 @@ class VendorFinanceController extends Controller
             ]);
             DB::table('marketplace_notifications')->insert([
                 'user_id' => $payout->vendor_id,
-                'type' => 'payout.' . $data['decision'],
+                'type' => 'payout.'.$data['decision'],
                 'title' => $data['decision'] === 'approve' ? 'Payout request approved' : 'Payout request declined',
                 'message' => $data['decision'] === 'approve'
                     ? 'Your payout request has been approved and is awaiting simulated processing.'
@@ -154,6 +166,7 @@ class VendorFinanceController extends Controller
                 'data' => json_encode(['payout_id' => $id]),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+
             return ApiResponse::successResponse(DB::table('vendor_payout_requests')->where('id', $id)->first(), 'Payout decision recorded.');
         });
     }
@@ -174,7 +187,7 @@ class VendorFinanceController extends Controller
             $available = max(0, $credits - $debits - $refundDebits - $otherReserved);
             abort_if((float) $payout->amount > $available, 409, 'Vendor available balance changed after approval. Review or reject this payout before processing.');
 
-            $reference = 'BG-PAYOUT-' . Str::upper(Str::random(14));
+            $reference = 'BG-PAYOUT-'.Str::upper(Str::random(14));
             DB::table('vendor_ledger_entries')->insert([
                 'vendor_id' => $payout->vendor_id,
                 'type' => 'payout_debit',
@@ -197,11 +210,12 @@ class VendorFinanceController extends Controller
             DB::table('marketplace_notifications')->insert([
                 'user_id' => $payout->vendor_id, 'type' => 'payout.processed',
                 'title' => 'Payout recorded',
-                'message' => 'Your simulated payout of ' . number_format((float) $payout->amount, 2) . ' ' . $payout->currency . ' was recorded. No real funds were transferred.',
+                'message' => 'Your simulated payout of '.number_format((float) $payout->amount, 2).' '.$payout->currency.' was recorded. No real funds were transferred.',
                 'action_url' => '/vendor/finance',
                 'data' => json_encode(['payout_id' => $id, 'reference' => $reference]),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+
             return ApiResponse::successResponse([
                 'id' => $id,
                 'reference' => $reference,
@@ -237,7 +251,7 @@ class VendorFinanceController extends Controller
             $commission = $type === 'fixed'
                 ? min($gross, $value)
                 : min($gross, $gross * min($value, 100) / 100);
-            $reference = 'BG-SALE-' . $vendorId . '-' . $item->id;
+            $reference = 'BG-SALE-'.$vendorId.'-'.$item->id;
             DB::table('vendor_ledger_entries')->insertOrIgnore([
                 'vendor_id' => $vendorId,
                 'order_id' => $item->order_id,

@@ -11,6 +11,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Guard;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class StorefrontApiTest extends TestCase
@@ -139,10 +141,10 @@ class StorefrontApiTest extends TestCase
         $productId = $response->json('data.id');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/products/' . $productId . '/status', ['status' => 'active'])
+            ->patchJson('/api/v1/admin/products/'.$productId.'/status', ['status' => 'active'])
             ->assertUnprocessable();
 
-        $this->patchJson('/api/v1/admin/products/' . $productId . '/approval', ['decision' => 'approve'])
+        $this->patchJson('/api/v1/admin/products/'.$productId.'/approval', ['decision' => 'approve'])
             ->assertOk()
             ->assertJsonPath('data.status', 'ACTIVE')
             ->assertJsonPath('data.approvalStatus', 'APPROVED');
@@ -156,14 +158,14 @@ class StorefrontApiTest extends TestCase
         $otherProduct = Product::where('vendor_id', '<>', $vendor->id)->firstOrFail();
 
         $this->actingAs($vendor, 'sanctum')
-            ->getJson('/api/v1/vendor/products/' . $otherProduct->id)
+            ->getJson('/api/v1/vendor/products/'.$otherProduct->id)
             ->assertNotFound();
 
-        $this->patchJson('/api/v1/vendor/products/' . $otherProduct->id, [
+        $this->patchJson('/api/v1/vendor/products/'.$otherProduct->id, [
             'name' => 'Unauthorized cross-vendor edit',
         ])->assertNotFound();
 
-        $this->deleteJson('/api/v1/vendor/products/' . $otherProduct->id)
+        $this->deleteJson('/api/v1/vendor/products/'.$otherProduct->id)
             ->assertNotFound();
 
         $this->assertDatabaseMissing('products', [
@@ -412,16 +414,16 @@ class StorefrontApiTest extends TestCase
         $addressId = $created->json('data.id');
 
         $this->actingAs($otherCustomer, 'sanctum')
-            ->patchJson('/api/v1/users/me/addresses/' . $addressId, ['city' => 'Karachi'])
+            ->patchJson('/api/v1/users/me/addresses/'.$addressId, ['city' => 'Karachi'])
             ->assertNotFound();
 
         $this->actingAs($customer, 'sanctum')
-            ->patchJson('/api/v1/users/me/addresses/' . $addressId, ['city' => 'Islamabad'])
+            ->patchJson('/api/v1/users/me/addresses/'.$addressId, ['city' => 'Islamabad'])
             ->assertOk()
             ->assertJsonPath('data.city', 'Islamabad');
 
         $this->actingAs($customer, 'sanctum')
-            ->deleteJson('/api/v1/users/me/addresses/' . $addressId)
+            ->deleteJson('/api/v1/users/me/addresses/'.$addressId)
             ->assertOk();
 
         $this->assertDatabaseMissing('customer_addresses', ['id' => $addressId]);
@@ -448,10 +450,10 @@ class StorefrontApiTest extends TestCase
         $this->assertSame(2, (int) $added->json('data.items.0.quantity'));
         $itemId = $added->json('data.items.0.id');
 
-        $updated = $this->patchJson('/api/v1/cart/' . $itemId, ['quantity' => 3])->assertOk();
+        $updated = $this->patchJson('/api/v1/cart/'.$itemId, ['quantity' => 3])->assertOk();
         $this->assertSame(3, (int) $updated->json('data.items.0.quantity'));
 
-        $this->patchJson('/api/v1/cart/' . $itemId, ['quantity' => 100])
+        $this->patchJson('/api/v1/cart/'.$itemId, ['quantity' => 100])
             ->assertUnprocessable();
 
         $this->deleteJson('/api/v1/cart')
@@ -475,13 +477,13 @@ class StorefrontApiTest extends TestCase
         $this->assertSame(1, DB::table('wishlists')->where('user_id', $customer->id)->where('product_id', $product->id)->count());
 
         $this->actingAs($otherCustomer, 'sanctum')
-            ->deleteJson('/api/v1/wishlist/' . $wishlistId)
+            ->deleteJson('/api/v1/wishlist/'.$wishlistId)
             ->assertOk();
 
         $this->assertDatabaseHas('wishlists', ['id' => $wishlistId, 'user_id' => $customer->id]);
 
         $this->actingAs($customer, 'sanctum')
-            ->deleteJson('/api/v1/wishlist/' . $wishlistId)
+            ->deleteJson('/api/v1/wishlist/'.$wishlistId)
             ->assertOk();
 
         $this->assertDatabaseMissing('wishlists', ['id' => $wishlistId]);
@@ -512,17 +514,17 @@ class StorefrontApiTest extends TestCase
 
         $created = $this->actingAs($vendor, 'sanctum')->postJson('/api/v1/vendor/store', [
             'name' => 'Feature Test Store',
-            'slug' => 'feature-test-store-' . $vendor->id,
+            'slug' => 'feature-test-store-'.$vendor->id,
             'description' => 'A store created by the API feature test.',
         ])->assertCreated()->assertJsonPath('data.status', 'pending');
 
         $storeId = $created->json('data.id');
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/stores/' . $storeId . '/status', ['status' => 'active'])
+            ->patchJson('/api/v1/admin/stores/'.$storeId.'/status', ['status' => 'active'])
             ->assertOk()->assertJsonPath('data.status', 'active');
 
-        $this->patchJson('/api/v1/admin/stores/' . $storeId . '/commission', [
+        $this->patchJson('/api/v1/admin/stores/'.$storeId.'/commission', [
             'commission_type' => 'percentage', 'commission_value' => 12.5,
         ])->assertOk()->assertJsonPath('data.commissionValue', 12.5);
 
@@ -540,14 +542,125 @@ class StorefrontApiTest extends TestCase
         $this->assertNotNull($orderId);
 
         $this->actingAs($otherCustomer, 'sanctum')
-            ->getJson('/api/v1/orders/' . $orderId)
+            ->getJson('/api/v1/orders/'.$orderId)
             ->assertNotFound();
+    }
+
+    public function test_customer_can_return_a_delivered_item_and_admin_can_complete_the_return(): void
+    {
+        $customer = User::where('email', 'customer@demo.blossomglimmer.local')->firstOrFail();
+        $otherCustomer = User::where('email', 'customer2@demo.blossomglimmer.local')->firstOrFail();
+        $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
+        $vendor = User::where('email', 'vendor+atelier-lane@demo.blossomglimmer.local')->firstOrFail();
+        $order = DB::table('customer_orders')->where('number', 'BG-DEMO-1001')->firstOrFail();
+        $item = DB::table('customer_order_items')->where('order_id', $order->id)->firstOrFail();
+
+        DB::table('customer_orders')->where('id', $order->id)->update([
+            'status' => 'delivered',
+            'fulfillment_status' => 'delivered',
+            'delivered_at' => now(),
+        ]);
+
+        $this->actingAs($otherCustomer, 'sanctum')->postJson('/api/v1/returns', [
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'quantity' => 1,
+            'reason' => 'The item did not fit.',
+        ])->assertNotFound();
+
+        $this->actingAs($vendor, 'sanctum')->getJson('/api/v1/returns')->assertForbidden();
+
+        $returnId = $this->actingAs($customer, 'sanctum')->postJson('/api/v1/returns', [
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'quantity' => 1,
+            'reason' => 'The item did not fit.',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
+
+        $this->getJson('/api/v1/returns?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.per_page', 1);
+
+        $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/returns?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.per_page', 1);
+
+        $this->patchJson('/api/v1/admin/returns/'.$returnId.'/review', [
+            'decision' => 'approve',
+        ])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->patchJson('/api/v1/admin/returns/'.$returnId.'/status', ['status' => 'received'])
+            ->assertOk()->assertJsonPath('data.return.status', 'received');
+
+        $completion = $this->patchJson('/api/v1/admin/returns/'.$returnId.'/status', ['status' => 'completed'])
+            ->assertOk()
+            ->assertJsonPath('data.return.status', 'completed');
+
+        $refundId = $completion->json('data.refund_request_id');
+        $this->assertIsNumeric($refundId);
+        $this->assertDatabaseHas('refund_requests', [
+            'id' => $refundId,
+            'return_request_id' => $returnId,
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_customer_refund_requests_are_paginated_and_admin_processes_simulated_refunds(): void
+    {
+        $customer = User::where('email', 'customer@demo.blossomglimmer.local')->firstOrFail();
+        $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
+        $vendor = User::where('email', 'vendor+atelier-lane@demo.blossomglimmer.local')->firstOrFail();
+        $order = DB::table('customer_orders')->where('number', 'BG-DEMO-1001')->firstOrFail();
+        $amount = (float) $order->total;
+
+        DB::table('customer_orders')->where('id', $order->id)->update([
+            'status' => 'delivered',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'delivered',
+            'delivered_at' => now(),
+        ]);
+
+        $this->actingAs($customer, 'sanctum')->postJson('/api/v1/refunds', [
+            'order_id' => $order->id,
+            'amount' => $amount,
+            'reason' => 'The order was damaged.',
+        ])->assertOk()->assertJsonPath('data.status', 'pending');
+
+        $this->getJson('/api/v1/refunds?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.per_page', 1);
+
+        $this->actingAs($vendor, 'sanctum')->getJson('/api/v1/admin/refunds')->assertForbidden();
+
+        $refund = $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/refunds?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.per_page', 1)
+            ->json('data.0');
+
+        $this->patchJson('/api/v1/admin/refunds/'.$refund['id'].'/review', ['decision' => 'approve'])
+            ->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->postJson('/api/v1/admin/refunds/'.$refund['id'].'/process')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'processed')
+            ->assertJsonPath('data.simulated', true)
+            ->assertJsonPath('data.notice', 'No real funds were transferred.');
+
+        $this->assertDatabaseHas('refund_requests', ['id' => $refund['id'], 'status' => 'processed']);
+        $this->assertDatabaseHas('customer_orders', ['id' => $order->id, 'payment_status' => 'refunded']);
     }
 
     public function test_customer_review_is_saved_as_pending_moderation(): void
     {
         $customer = User::where('email', 'customer2@demo.blossomglimmer.local')->firstOrFail();
         $product = Product::where('status', 'active')->where('type', 'simple')->orderByDesc('id')->firstOrFail();
+        $this->attachDeliveredOrderItem($customer, $product);
 
         $review = $this->actingAs($customer, 'sanctum')->postJson('/api/v1/reviews', [
             'product_id' => $product->id, 'rating' => 4,
@@ -625,18 +738,18 @@ class StorefrontApiTest extends TestCase
 
         $paths = [
             '/api/v1/products',
-            '/api/v1/products/' . $productSlug,
+            '/api/v1/products/'.$productSlug,
             '/api/v1/categories',
-            '/api/v1/categories/' . $categorySlug,
+            '/api/v1/categories/'.$categorySlug,
             '/api/v1/brands',
-            '/api/v1/brands/' . $brandSlug,
-            '/api/v1/brands/' . $brandSlug . '/products',
+            '/api/v1/brands/'.$brandSlug,
+            '/api/v1/brands/'.$brandSlug.'/products',
             '/api/v1/vendors',
-            '/api/v1/vendors/' . $vendorSlug,
-            '/api/v1/vendors/' . $vendorSlug . '/products',
+            '/api/v1/vendors/'.$vendorSlug,
+            '/api/v1/vendors/'.$vendorSlug.'/products',
             '/api/v1/collections',
-            '/api/v1/collections/' . $collectionSlug,
-            '/api/v1/collections/' . $collectionSlug . '/products',
+            '/api/v1/collections/'.$collectionSlug,
+            '/api/v1/collections/'.$collectionSlug.'/products',
             '/api/v1/reviews',
             '/api/v1/shipping/methods',
             '/api/v1/payment/methods',
@@ -648,7 +761,7 @@ class StorefrontApiTest extends TestCase
                 ->assertJsonPath('success', true);
         }
 
-        $product = $this->getJson('/api/v1/products/' . $productSlug)->assertOk();
+        $product = $this->getJson('/api/v1/products/'.$productSlug)->assertOk();
         $vendorRating = $product->json('data.vendor.rating');
         if ($vendorRating !== null) {
             $this->assertIsFloat($vendorRating);
@@ -658,6 +771,8 @@ class StorefrontApiTest extends TestCase
     public function test_admin_read_endpoints_are_available_to_admin_accounts(): void
     {
         $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('Super Admin');
 
         $paths = [
             '/api/v1/dashboard',
@@ -666,10 +781,6 @@ class StorefrontApiTest extends TestCase
             '/api/v1/admin/stores',
             '/api/v1/admin/users/options',
             '/api/v1/admin/users',
-            '/api/v1/roles/options',
-            '/api/v1/roles',
-            '/api/v1/permissions/options',
-            '/api/v1/permissions',
             '/api/v1/email-logs',
             '/api/v1/admin/products/options',
             '/api/v1/admin/products',
@@ -681,9 +792,16 @@ class StorefrontApiTest extends TestCase
             $response->assertJsonPath('success', true);
         }
 
+        $this->actingAs($admin, 'sanctum')->getJson('/api/v1/roles')->assertForbidden();
+        $this->actingAs($admin, 'sanctum')->getJson('/api/v1/permissions')->assertForbidden();
+
+        foreach (['/api/v1/roles/options', '/api/v1/roles', '/api/v1/permissions/options', '/api/v1/permissions'] as $path) {
+            $this->actingAs($superAdmin, 'sanctum')->getJson($path)->assertOk();
+        }
+
         $product = Product::firstOrFail();
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/v1/admin/products/' . $product->id)
+            ->getJson('/api/v1/admin/products/'.$product->id)
             ->assertOk()
             ->assertJsonStructure(['data' => ['store' => ['owner' => ['id', 'firstName', 'lastName', 'email']]]]);
     }
@@ -724,11 +842,12 @@ class StorefrontApiTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_manage_custom_roles_and_permissions(): void
+    public function test_super_admin_can_manage_custom_roles_and_permissions(): void
     {
-        $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('Super Admin');
 
-        $permission = $this->actingAs($admin, 'sanctum')
+        $permission = $this->actingAs($superAdmin, 'sanctum')
             ->postJson('/api/v1/permissions', ['name' => 'reports.view'])
             ->assertCreated()
             ->json('data');
@@ -743,17 +862,17 @@ class StorefrontApiTest extends TestCase
             'permission_id' => $permission['id'],
         ]);
 
-        $createdRole = \Spatie\Permission\Models\Role::findOrFail($role['id']);
+        $createdRole = Role::findOrFail($role['id']);
         $this->assertSame('web', $createdRole->guard_name);
         $this->assertSame(User::class, config('auth.providers.users.model'));
-        $this->assertSame(User::class, \Spatie\Permission\Guard::getModelForGuard('web'));
+        $this->assertSame(User::class, Guard::getModelForGuard('web'));
 
-        $this->patchJson('/api/v1/permissions/' . $permission['id'], [
+        $this->patchJson('/api/v1/permissions/'.$permission['id'], [
             'name' => 'reports.manage',
         ])->assertOk();
 
-        $this->deleteJson('/api/v1/roles/' . $role['id'])->assertOk();
-        $this->deleteJson('/api/v1/permissions/' . $permission['id'])->assertOk();
+        $this->deleteJson('/api/v1/roles/'.$role['id'])->assertOk();
+        $this->deleteJson('/api/v1/permissions/'.$permission['id'])->assertOk();
 
         $this->assertDatabaseMissing('roles', ['id' => $role['id']]);
         $this->assertDatabaseMissing('permissions', ['id' => $permission['id']]);
@@ -768,14 +887,14 @@ class StorefrontApiTest extends TestCase
         $this->assertDatabaseHas('vendor_order_fulfillments', ['order_id' => $orderId]);
 
         $this->actingAs($customer, 'sanctum')
-            ->postJson('/api/v1/admin/orders/' . $orderId . '/shipment', [
+            ->postJson('/api/v1/admin/orders/'.$orderId.'/shipment', [
                 'status' => 'in_transit',
                 'tracking_number' => 'BG-REGRESSION-TRACK-1001',
             ])
             ->assertForbidden();
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/v1/admin/orders/' . $orderId . '/shipment', [
+            ->postJson('/api/v1/admin/orders/'.$orderId.'/shipment', [
                 'carrier' => 'Demo Carrier',
                 'tracking_number' => 'BG-REGRESSION-TRACK-1001',
                 'tracking_url' => 'https://tracking.example.test/BG-REGRESSION-TRACK-1001',
@@ -823,7 +942,6 @@ class StorefrontApiTest extends TestCase
         ]);
     }
 
-
     public function test_vendor_inventory_updates_preserve_reserved_stock(): void
     {
         $vendor = User::where('email', 'vendor+atelier-lane@demo.blossomglimmer.local')->firstOrFail();
@@ -834,7 +952,7 @@ class StorefrontApiTest extends TestCase
         DB::table('inventory_items')->where('id', $inventory->id)->update(['stock_quantity' => 8, 'reserved_quantity' => 3]);
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/vendor/products/' . $product->id . '/inventory', ['stock_quantity' => 10])
+            ->patchJson('/api/v1/vendor/products/'.$product->id.'/inventory', ['stock_quantity' => 10])
             ->assertOk()
             ->assertJsonPath('data.reservedQuantity', 3)
             ->assertJsonPath('data.availableQuantity', 7);
@@ -842,7 +960,7 @@ class StorefrontApiTest extends TestCase
         $this->assertDatabaseHas('inventory_items', ['id' => $inventory->id, 'stock_quantity' => 10, 'reserved_quantity' => 3]);
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/vendor/products/' . $product->id . '/inventory', ['stock_quantity' => 2])
+            ->patchJson('/api/v1/vendor/products/'.$product->id.'/inventory', ['stock_quantity' => 2])
             ->assertUnprocessable();
 
         $this->assertDatabaseHas('inventory_items', ['id' => $inventory->id, 'stock_quantity' => 10, 'reserved_quantity' => 3]);
@@ -854,10 +972,9 @@ class StorefrontApiTest extends TestCase
         $otherProduct = Product::where('vendor_id', '<>', $vendor->id)->where('type', 'simple')->firstOrFail();
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/vendor/products/' . $otherProduct->id . '/inventory', ['stock_quantity' => 99])
+            ->patchJson('/api/v1/vendor/products/'.$otherProduct->id.'/inventory', ['stock_quantity' => 99])
             ->assertNotFound();
     }
-
 
     public function test_vendor_product_edits_preserve_existing_variant_ids_and_reserved_inventory(): void
     {
@@ -904,7 +1021,7 @@ class StorefrontApiTest extends TestCase
         })->values()->all();
 
         $payload = [
-            'name' => $product->name . ' Updated',
+            'name' => $product->name.' Updated',
             'slug' => $product->slug,
             'brandId' => $product->brand_id,
             'categoryId' => $categoryId,
@@ -925,7 +1042,7 @@ class StorefrontApiTest extends TestCase
         ];
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/vendor/products/' . $product->id, $payload)
+            ->patchJson('/api/v1/vendor/products/'.$product->id, $payload)
             ->assertOk();
 
         $this->assertDatabaseHas('product_variants', [
@@ -940,8 +1057,6 @@ class StorefrontApiTest extends TestCase
         ]);
     }
 
-
-
     public function test_admin_can_filter_products_and_manage_visibility_and_featured_state(): void
     {
         $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
@@ -951,18 +1066,18 @@ class StorefrontApiTest extends TestCase
         $product->update(['metadata' => $metadata]);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/v1/admin/products?' . http_build_query(['approval_status' => 'approved', 'status' => 'active', 'name' => $product->name]))
+            ->getJson('/api/v1/admin/products?'.http_build_query(['approval_status' => 'approved', 'status' => 'active', 'name' => $product->name]))
             ->assertOk()
             ->assertJsonFragment(['id' => (string) $product->id]);
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/status', ['status' => 'inactive'])
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/status', ['status' => 'inactive'])
             ->assertOk()->assertJsonPath('data.status', 'INACTIVE');
         $this->assertDatabaseHas('products', ['id' => $product->id, 'status' => 'inactive']);
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/status', ['status' => 'active'])
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/status', ['status' => 'active'])
             ->assertOk()->assertJsonPath('data.status', 'ACTIVE');
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/featured', ['is_featured' => true])
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/featured', ['is_featured' => true])
             ->assertOk()->assertJsonPath('data.isFeatured', true);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'is_featured' => true]);
 
@@ -971,7 +1086,7 @@ class StorefrontApiTest extends TestCase
             $pendingMetadata = $pending->metadata ?? [];
             $pendingMetadata['approvalStatus'] = 'pending';
             $pending->update(['metadata' => $pendingMetadata]);
-            $this->patchJson('/api/v1/admin/products/' . $pending->id . '/status', ['status' => 'active'])
+            $this->patchJson('/api/v1/admin/products/'.$pending->id.'/status', ['status' => 'active'])
                 ->assertUnprocessable();
         }
     }
@@ -984,20 +1099,20 @@ class StorefrontApiTest extends TestCase
         $product = Product::where('vendor_id', $vendor->id)->where('status', 'active')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/stores/' . $profile->id . '/status', ['status' => 'suspended'])
+            ->patchJson('/api/v1/admin/stores/'.$profile->id.'/status', ['status' => 'suspended'])
             ->assertOk()->assertJsonPath('data.status', 'suspended');
 
-        $this->getJson('/api/v1/vendors/' . $profile->slug)->assertNotFound();
+        $this->getJson('/api/v1/vendors/'.$profile->slug)->assertNotFound();
 
         $catalog = $this->getJson('/api/v1/products')->assertOk()->json('data');
         $this->assertFalse(collect($catalog)->contains(fn ($item) => (string) $item['id'] === (string) $product->id));
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/vendor/products/' . $product->id, [])
+            ->patchJson('/api/v1/vendor/products/'.$product->id, [])
             ->assertForbidden();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/stores/' . $profile->id . '/status', ['status' => 'active'])
+            ->patchJson('/api/v1/admin/stores/'.$profile->id.'/status', ['status' => 'active'])
             ->assertOk()->assertJsonPath('data.status', 'active');
     }
 
@@ -1008,14 +1123,12 @@ class StorefrontApiTest extends TestCase
         $profileId = DB::table('vendor_profiles')->value('id');
 
         $this->actingAs($customer, 'sanctum')
-            ->patchJson('/api/v1/admin/products/' . $product->id . '/status', ['status' => 'inactive'])
+            ->patchJson('/api/v1/admin/products/'.$product->id.'/status', ['status' => 'inactive'])
             ->assertForbidden();
 
-        $this->patchJson('/api/v1/admin/stores/' . $profileId . '/status', ['status' => 'suspended'])
+        $this->patchJson('/api/v1/admin/stores/'.$profileId.'/status', ['status' => 'suspended'])
             ->assertForbidden();
     }
-
-
 
     public function test_admin_product_rejection_requires_and_persists_vendor_feedback(): void
     {
@@ -1023,10 +1136,10 @@ class StorefrontApiTest extends TestCase
         $product = Product::where('status', 'active')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/products/' . $product->id . '/approval', ['decision' => 'reject'])
+            ->patchJson('/api/v1/admin/products/'.$product->id.'/approval', ['decision' => 'reject'])
             ->assertUnprocessable();
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/approval', [
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/approval', [
             'decision' => 'reject',
             'reason' => 'Please provide clearer product images and complete the material details.',
         ])->assertOk()
@@ -1037,12 +1150,10 @@ class StorefrontApiTest extends TestCase
 
         $vendor = User::findOrFail($product->vendor_id);
         $this->actingAs($vendor, 'sanctum')
-            ->getJson('/api/v1/vendor/products/' . $product->id)
+            ->getJson('/api/v1/vendor/products/'.$product->id)
             ->assertOk()
             ->assertJsonPath('data.rejectionReason', 'Please provide clearer product images and complete the material details.');
     }
-
-
 
     public function test_legacy_active_product_without_approval_metadata_can_be_deactivated_and_reactivated(): void
     {
@@ -1053,17 +1164,16 @@ class StorefrontApiTest extends TestCase
         $product->update(['metadata' => $metadata]);
 
         $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/v1/admin/products?' . http_build_query(['status' => 'active', 'approval_status' => 'approved', 'name' => $product->name]))
+            ->getJson('/api/v1/admin/products?'.http_build_query(['status' => 'active', 'approval_status' => 'approved', 'name' => $product->name]))
             ->assertOk()
             ->assertJsonFragment(['id' => (string) $product->id]);
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/status', ['status' => 'inactive'])
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/status', ['status' => 'inactive'])
             ->assertOk()->assertJsonPath('data.approvalStatus', 'APPROVED');
 
-        $this->patchJson('/api/v1/admin/products/' . $product->id . '/status', ['status' => 'active'])
+        $this->patchJson('/api/v1/admin/products/'.$product->id.'/status', ['status' => 'active'])
             ->assertOk()->assertJsonPath('data.status', 'ACTIVE');
     }
-
 
     public function test_vendor_can_submit_brand_and_category_requests_and_admin_can_approve_them(): void
     {
@@ -1109,19 +1219,19 @@ class StorefrontApiTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['id' => (string) $brandRequestId]);
 
-        $this->patchJson('/api/v1/admin/catalog-requests/' . $brandRequestId, [
+        $this->patchJson('/api/v1/admin/catalog-requests/'.$brandRequestId, [
             'decision' => 'approve',
         ])->assertOk()
             ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('data.entity.type', 'brand');
 
-        $this->patchJson('/api/v1/admin/catalog-requests/' . $categoryRequestId, [
+        $this->patchJson('/api/v1/admin/catalog-requests/'.$categoryRequestId, [
             'decision' => 'approve',
         ])->assertOk()
             ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('data.entity.type', 'category');
 
-        $this->patchJson('/api/v1/admin/catalog-requests/' . $tagRequestId, [
+        $this->patchJson('/api/v1/admin/catalog-requests/'.$tagRequestId, [
             'decision' => 'approve',
         ])->assertOk()
             ->assertJsonPath('data.status', 'approved')
@@ -1148,11 +1258,11 @@ class StorefrontApiTest extends TestCase
             ])->assertCreated();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/catalog-requests/' . $request->json('data.id'), [
+            ->patchJson('/api/v1/admin/catalog-requests/'.$request->json('data.id'), [
                 'decision' => 'reject',
             ])->assertUnprocessable();
 
-        $this->patchJson('/api/v1/admin/catalog-requests/' . $request->json('data.id'), [
+        $this->patchJson('/api/v1/admin/catalog-requests/'.$request->json('data.id'), [
             'decision' => 'reject',
             'rejection_reason' => 'Please provide an authorized brand logo.',
         ])->assertOk()
@@ -1176,7 +1286,6 @@ class StorefrontApiTest extends TestCase
             'decision' => 'approve',
         ])->assertForbidden();
     }
-
 
     public function test_admin_can_manage_approved_product_attributes_and_tags(): void
     {
@@ -1209,7 +1318,7 @@ class StorefrontApiTest extends TestCase
         $options->assertJsonFragment(['name' => 'Material']);
         $options->assertJsonFragment(['name' => 'Handmade']);
 
-        $this->patchJson('/api/v1/admin/attributes/' . $attribute->json('data.id'), [
+        $this->patchJson('/api/v1/admin/attributes/'.$attribute->json('data.id'), [
             'name' => 'Fabric Material',
             'slug' => 'fabric-material',
             'type' => 'select',
@@ -1217,21 +1326,20 @@ class StorefrontApiTest extends TestCase
             'values' => ['Silk', 'Wool'],
         ])->assertOk()->assertJsonPath('data.name', 'Fabric Material')->assertJsonCount(4, 'data.values');
 
-        $this->patchJson('/api/v1/admin/tags/' . $tag->json('data.id'), [
+        $this->patchJson('/api/v1/admin/tags/'.$tag->json('data.id'), [
             'name' => 'Artisan Handmade',
             'slug' => 'artisan-handmade',
         ])->assertOk()->assertJsonPath('data.name', 'Artisan Handmade');
 
-        $this->patchJson('/api/v1/admin/attributes/' . $attribute->json('data.id') . '/status', ['status' => 'inactive'])
+        $this->patchJson('/api/v1/admin/attributes/'.$attribute->json('data.id').'/status', ['status' => 'inactive'])
             ->assertOk()->assertJsonPath('data.status', 'INACTIVE');
-        $this->patchJson('/api/v1/admin/tags/' . $tag->json('data.id') . '/status', ['status' => 'inactive'])
+        $this->patchJson('/api/v1/admin/tags/'.$tag->json('data.id').'/status', ['status' => 'inactive'])
             ->assertOk()->assertJsonPath('data.status', 'INACTIVE');
 
         $inactiveOptions = $this->getJson('/api/v1/admin/products/options')->assertOk();
         $this->assertNotContains('Material', collect($inactiveOptions->json('data.attributes'))->pluck('name')->all());
         $this->assertNotContains('Handmade', collect($inactiveOptions->json('data.tags'))->pluck('name')->all());
     }
-
 
     public function test_admin_can_moderate_customer_product_reviews(): void
     {
@@ -1240,6 +1348,9 @@ class StorefrontApiTest extends TestCase
         $reviewedProductIds = DB::table('product_reviews')->where('user_id', $customer->id)->pluck('product_id');
         $products = Product::where('status', 'active')->whereNotIn('id', $reviewedProductIds)->orderBy('id')->take(2)->get();
         $this->assertCount(2, $products);
+        foreach ($products as $product) {
+            $this->attachDeliveredOrderItem($customer, $product);
+        }
 
         $approvedReview = $this->actingAs($customer, 'sanctum')
             ->postJson('/api/v1/reviews', [
@@ -1261,29 +1372,28 @@ class StorefrontApiTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['id' => (string) $approvedReview->json('data.id')]);
 
-        $this->patchJson('/api/v1/admin/reviews/' . $approvedReview->json('data.id'), [
+        $this->patchJson('/api/v1/admin/reviews/'.$approvedReview->json('data.id'), [
             'decision' => 'approve',
         ])->assertOk()->assertJsonPath('data.status', 'approved');
 
-        $this->patchJson('/api/v1/admin/reviews/' . $rejectedReview->json('data.id'), [
+        $this->patchJson('/api/v1/admin/reviews/'.$rejectedReview->json('data.id'), [
             'decision' => 'reject',
         ])->assertUnprocessable();
 
-        $this->patchJson('/api/v1/admin/reviews/' . $rejectedReview->json('data.id'), [
+        $this->patchJson('/api/v1/admin/reviews/'.$rejectedReview->json('data.id'), [
             'decision' => 'reject',
             'rejection_reason' => 'Please keep feedback relevant and respectful.',
         ])->assertOk()
             ->assertJsonPath('data.status', 'rejected')
             ->assertJsonPath('data.rejectionReason', 'Please keep feedback relevant and respectful.');
 
-        $this->getJson('/api/v1/reviews?product_id=' . $products[0]->id)
+        $this->getJson('/api/v1/reviews?product_id='.$products[0]->id)
             ->assertOk()
             ->assertJsonFragment(['title' => 'Excellent quality']);
-        $this->getJson('/api/v1/reviews?product_id=' . $products[1]->id)
+        $this->getJson('/api/v1/reviews?product_id='.$products[1]->id)
             ->assertOk()
             ->assertJsonMissing(['title' => 'Review for moderation']);
     }
-
 
     public function test_admin_can_create_and_deactivate_collections_and_shipping_methods(): void
     {
@@ -1303,13 +1413,13 @@ class StorefrontApiTest extends TestCase
             ])->assertCreated()->assertJsonPath('data.slug', 'admin-test-collection');
 
         $this->getJson('/api/v1/collections')->assertOk()->assertJsonFragment(['slug' => 'admin-test-collection']);
-        $this->patchJson('/api/v1/admin/collections/' . $collection->json('data.id'), [
+        $this->patchJson('/api/v1/admin/collections/'.$collection->json('data.id'), [
             'name' => 'Admin Test Collection Updated',
             'slug' => 'admin-test-collection-updated',
             'description' => 'Updated curated collection.',
             'sort_order' => 91,
         ])->assertOk();
-        $this->patchJson('/api/v1/admin/collections/' . $collection->json('data.id') . '/status', ['is_active' => false])
+        $this->patchJson('/api/v1/admin/collections/'.$collection->json('data.id').'/status', ['is_active' => false])
             ->assertOk()->assertJsonPath('data.isActive', false);
         $this->getJson('/api/v1/collections')->assertOk()->assertJsonMissing(['slug' => 'admin-test-collection']);
 
@@ -1326,13 +1436,13 @@ class StorefrontApiTest extends TestCase
         ])->assertCreated()->assertJsonPath('data.code', 'admin-test-express');
 
         $this->getJson('/api/v1/shipping/methods')->assertOk()->assertJsonFragment(['id' => 'admin-test-express']);
-        $this->patchJson('/api/v1/admin/shipping-methods/' . $shipping->json('data.id'), [
+        $this->patchJson('/api/v1/admin/shipping-methods/'.$shipping->json('data.id'), [
             'name' => 'Admin Test Priority',
             'price' => 15.00,
             'currency' => 'USD',
             'estimated_delivery' => '1-2 business days',
         ])->assertOk();
-        $this->patchJson('/api/v1/admin/shipping-methods/' . $shipping->json('data.id') . '/status', ['is_active' => false])
+        $this->patchJson('/api/v1/admin/shipping-methods/'.$shipping->json('data.id').'/status', ['is_active' => false])
             ->assertOk()->assertJsonPath('data.isActive', false);
         $this->getJson('/api/v1/shipping/methods')->assertOk()->assertJsonMissing(['id' => 'admin-test-express']);
 
@@ -1347,7 +1457,7 @@ class StorefrontApiTest extends TestCase
         $profile = DB::table('vendor_profiles')->where('slug', 'atelier-lane')->firstOrFail();
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/stores/' . $profile->id, [
+            ->patchJson('/api/v1/admin/stores/'.$profile->id, [
                 'name' => 'Atelier Lane Updated',
                 'slug' => 'atelier-lane-updated',
                 'description' => 'Updated by marketplace administration.',
@@ -1384,9 +1494,9 @@ class StorefrontApiTest extends TestCase
         $this->assertNotNull($brand);
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/products/' . $product->id, [
-                'name' => $product->name . ' Admin Edited',
-                'slug' => $product->slug . '-admin-edited',
+            ->patchJson('/api/v1/admin/products/'.$product->id, [
+                'name' => $product->name.' Admin Edited',
+                'slug' => $product->slug.'-admin-edited',
                 'brandId' => $brand->id,
                 'categoryId' => $categoryId,
                 'productType' => 'Simple',
@@ -1404,7 +1514,7 @@ class StorefrontApiTest extends TestCase
                 ],
                 'variants' => [[
                     'label' => 'Default',
-                    'sku' => $product->sku ?: 'ADMIN-EDIT-' . $product->id,
+                    'sku' => $product->sku ?: 'ADMIN-EDIT-'.$product->id,
                     'price' => max(0.01, (float) ($product->base_price ?? 25)),
                     'stockQuantity' => (int) $inventory->stock_quantity,
                     'weight' => 1,
@@ -1418,22 +1528,21 @@ class StorefrontApiTest extends TestCase
                 'faqs' => [],
                 'intent' => 'draft',
             ])->assertOk()
-            ->assertJsonPath('data.name', $product->name . ' Admin Edited')
+            ->assertJsonPath('data.name', $product->name.' Admin Edited')
             ->assertJsonPath('data.approvalStatus', 'APPROVED')
             ->assertJsonPath('data.status', 'ACTIVE');
 
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
-            'name' => $product->name . ' Admin Edited',
+            'name' => $product->name.' Admin Edited',
             'status' => 'active',
         ]);
     }
 
-
     public function test_vendor_api_enforces_granular_permissions_even_when_role_is_valid(): void
     {
         $vendor = User::where('email', 'vendor+atelier-lane@demo.blossomglimmer.local')->firstOrFail();
-        $vendorRole = \Spatie\Permission\Models\Role::findByName('Vendor');
+        $vendorRole = Role::findByName('Vendor');
         $vendorRole->revokePermissionTo('products.create');
 
         $this->actingAs($vendor, 'sanctum')
@@ -1468,14 +1577,13 @@ class StorefrontApiTest extends TestCase
     public function test_vendor_store_and_product_routes_require_their_specific_permissions(): void
     {
         $vendor = User::where('email', 'vendor+atelier-lane@demo.blossomglimmer.local')->firstOrFail();
-        $vendorRole = \Spatie\Permission\Models\Role::findByName('Vendor');
+        $vendorRole = Role::findByName('Vendor');
         $vendorRole->revokePermissionTo('stores.manage');
 
         $this->actingAs($vendor, 'sanctum')
             ->getJson('/api/v1/vendor/store/me')
             ->assertForbidden();
     }
-
 
     public function test_vendor_order_projection_never_exposes_another_stores_order_items(): void
     {
@@ -1502,7 +1610,7 @@ class StorefrontApiTest extends TestCase
         foreach ([[$vendorA, $itemAId], [$vendorB, $itemBId]] as [$vendor, $itemId]) {
             $fulfillmentId = DB::table('vendor_order_fulfillments')
                 ->where('order_id', $order->id)->where('vendor_id', $vendor->id)->value('id');
-            if (!$fulfillmentId) {
+            if (! $fulfillmentId) {
                 $fulfillmentId = DB::table('vendor_order_fulfillments')->insertGetId([
                     'order_id' => $order->id, 'vendor_id' => $vendor->id,
                     'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
@@ -1515,7 +1623,7 @@ class StorefrontApiTest extends TestCase
         }
 
         $vendorAResponse = $this->actingAs($vendorA, 'sanctum')
-            ->getJson('/api/v1/vendor/orders/' . $order->id)->assertOk();
+            ->getJson('/api/v1/vendor/orders/'.$order->id)->assertOk();
         $vendorAData = $vendorAResponse->json('data');
         $this->assertArrayNotHasKey('total', $vendorAData);
         $this->assertArrayNotHasKey('paymentStatus', $vendorAData);
@@ -1526,7 +1634,7 @@ class StorefrontApiTest extends TestCase
         $this->assertFalse($vendorAItems->contains(fn ($item) => (int) $item['productId'] === (int) $productB->id));
 
         $vendorBResponse = $this->actingAs($vendorB, 'sanctum')
-            ->getJson('/api/v1/vendor/orders/' . $order->id)->assertOk();
+            ->getJson('/api/v1/vendor/orders/'.$order->id)->assertOk();
         $vendorBItems = collect($vendorBResponse->json('data.items'));
         $this->assertTrue($vendorBItems->contains(fn ($item) => (int) $item['productId'] === (int) $productB->id));
         $this->assertFalse($vendorBItems->contains(fn ($item) => (int) $item['productId'] === (int) $productA->id));
@@ -1545,7 +1653,7 @@ class StorefrontApiTest extends TestCase
 
         $fulfillmentA = DB::table('vendor_order_fulfillments')
             ->where('order_id', $order->id)->where('vendor_id', $vendorA->id)->first();
-        if (!$fulfillmentA) {
+        if (! $fulfillmentA) {
             $fulfillmentAId = DB::table('vendor_order_fulfillments')->insertGetId([
                 'order_id' => $order->id, 'vendor_id' => $vendorA->id,
                 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
@@ -1554,7 +1662,7 @@ class StorefrontApiTest extends TestCase
         }
         $fulfillmentB = DB::table('vendor_order_fulfillments')
             ->where('order_id', $order->id)->where('vendor_id', $vendorB->id)->first();
-        if (!$fulfillmentB) {
+        if (! $fulfillmentB) {
             $fulfillmentBId = DB::table('vendor_order_fulfillments')->insertGetId([
                 'order_id' => $order->id, 'vendor_id' => $vendorB->id,
                 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
@@ -1562,8 +1670,12 @@ class StorefrontApiTest extends TestCase
             $fulfillmentB = DB::table('vendor_order_fulfillments')->find($fulfillmentBId);
         }
 
+        DB::table('vendor_order_fulfillments')
+            ->whereIn('id', [$fulfillmentA->id, $fulfillmentB->id])
+            ->update(['status' => 'pending']);
+
         $this->actingAs($vendorA, 'sanctum')
-            ->patchJson('/api/v1/vendor/orders/' . $order->id . '/fulfillment', ['status' => 'processing'])
+            ->patchJson('/api/v1/vendor/orders/'.$order->id.'/fulfillment', ['status' => 'processing'])
             ->assertOk()
             ->assertJsonPath('data.fulfillment.status', 'processing');
 
@@ -1571,10 +1683,10 @@ class StorefrontApiTest extends TestCase
         $this->assertDatabaseHas('vendor_order_fulfillments', ['id' => $fulfillmentB->id, 'status' => 'pending']);
 
         // A repeated transition is rejected; state changes must be strictly sequential.
-        $this->patchJson('/api/v1/vendor/orders/' . $order->id . '/fulfillment', ['status' => 'processing'])
+        $this->patchJson('/api/v1/vendor/orders/'.$order->id.'/fulfillment', ['status' => 'processing'])
             ->assertUnprocessable();
 
-        $this->patchJson('/api/v1/vendor/orders/' . $order->id . '/fulfillment', ['status' => 'pending'])
+        $this->patchJson('/api/v1/vendor/orders/'.$order->id.'/fulfillment', ['status' => 'pending'])
             ->assertUnprocessable();
 
         $this->actingAs($vendorB, 'sanctum')
@@ -1594,7 +1706,7 @@ class StorefrontApiTest extends TestCase
             ->assertJsonStructure(['data' => [['id', 'number', 'customer', 'items', 'total']]]);
 
         $order = DB::table('customer_orders')->where('number', 'BG-DEMO-1001')->firstOrFail();
-        $this->getJson('/api/v1/admin/orders/' . $order->id)
+        $this->getJson('/api/v1/admin/orders/'.$order->id)
             ->assertOk()
             ->assertJsonPath('data.id', $order->id)
             ->assertJsonStructure(['data' => ['customer' => ['id', 'name', 'email'], 'items']]);
@@ -1604,7 +1716,6 @@ class StorefrontApiTest extends TestCase
             ->assertForbidden();
     }
 
-
     public function test_admin_can_update_a_specific_vendor_fulfilment_record(): void
     {
         $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
@@ -1613,34 +1724,36 @@ class StorefrontApiTest extends TestCase
         $fulfillmentId = DB::table('vendor_order_fulfillments')
             ->where('order_id', $order->id)->where('vendor_id', $vendor->id)->value('id');
 
-        if (!$fulfillmentId) {
+        if (! $fulfillmentId) {
             $fulfillmentId = DB::table('vendor_order_fulfillments')->insertGetId([
                 'order_id' => $order->id, 'vendor_id' => $vendor->id,
                 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
 
+        DB::table('vendor_order_fulfillments')->where('id', $fulfillmentId)->update(['status' => 'pending']);
+
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/orders/' . $order->id . '/fulfillments/' . $fulfillmentId, [
+            ->patchJson('/api/v1/admin/orders/'.$order->id.'/fulfillments/'.$fulfillmentId, [
                 'status' => 'processing',
             ])
             ->assertOk()
             ->assertJsonFragment(['vendorId' => $vendor->id, 'status' => 'processing']);
 
         // Administrators must also use strictly sequential fulfilment transitions.
-        $this->patchJson('/api/v1/admin/orders/' . $order->id . '/fulfillments/' . $fulfillmentId, [
+        $this->patchJson('/api/v1/admin/orders/'.$order->id.'/fulfillments/'.$fulfillmentId, [
             'status' => 'processing',
         ])->assertUnprocessable();
 
         $this->actingAs($vendor, 'sanctum')
-            ->patchJson('/api/v1/admin/orders/' . $order->id . '/fulfillments/' . $fulfillmentId, [
+            ->patchJson('/api/v1/admin/orders/'.$order->id.'/fulfillments/'.$fulfillmentId, [
                 'status' => 'ready_to_ship',
             ])
             ->assertForbidden();
 
         // The legacy parent shipment endpoint must not bypass vendor-level state.
         $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/v1/admin/orders/' . $order->id . '/shipment', [
+            ->postJson('/api/v1/admin/orders/'.$order->id.'/shipment', [
                 'status' => 'delivered',
             ])
             ->assertStatus(409);
@@ -1651,7 +1764,6 @@ class StorefrontApiTest extends TestCase
             'status' => 'processing',
         ]);
     }
-
 
     public function test_admin_created_users_receive_the_selected_role(): void
     {
@@ -1676,41 +1788,40 @@ class StorefrontApiTest extends TestCase
             ->assertJsonFragment(['email' => 'new-vendor-account@gmail.com', 'role' => 'vendor']);
     }
 
-
     public function test_core_marketplace_roles_cannot_be_created_renamed_or_deleted_via_api(): void
     {
-        $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
-        $vendorRole = \Spatie\Permission\Models\Role::findByName('Vendor');
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('Super Admin');
+        $vendorRole = Role::findByName('Vendor');
 
-        $this->actingAs($admin, 'sanctum')
+        $this->actingAs($superAdmin, 'sanctum')
             ->postJson('/api/v1/roles', ['name' => 'vendor', 'permissions' => []])
             ->assertUnprocessable();
 
-        $this->patchJson('/api/v1/roles/' . $vendorRole->id, ['name' => 'Limited Vendor', 'permissions' => []])
+        $this->patchJson('/api/v1/roles/'.$vendorRole->id, ['name' => 'Limited Vendor', 'permissions' => []])
             ->assertUnprocessable();
 
-        $this->deleteJson('/api/v1/roles/' . $vendorRole->id)
+        $this->deleteJson('/api/v1/roles/'.$vendorRole->id)
             ->assertUnprocessable();
 
         $this->assertDatabaseHas('roles', ['id' => $vendorRole->id, 'name' => 'Vendor']);
     }
 
-
     public function test_core_vendor_permissions_cannot_be_renamed_or_deleted(): void
     {
-        $admin = User::where('email', 'admin@demo.blossomglimmer.local')->firstOrFail();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('Super Admin');
         $permission = DB::table('permissions')->where('name', 'products.create')->firstOrFail();
 
-        $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/permissions/' . $permission->id, ['name' => 'products.create.custom'])
+        $this->actingAs($superAdmin, 'sanctum')
+            ->patchJson('/api/v1/permissions/'.$permission->id, ['name' => 'products.create.custom'])
             ->assertUnprocessable();
 
-        $this->deleteJson('/api/v1/permissions/' . $permission->id)
+        $this->deleteJson('/api/v1/permissions/'.$permission->id)
             ->assertUnprocessable();
 
         $this->assertDatabaseHas('permissions', ['id' => $permission->id, 'name' => 'products.create']);
     }
-
 
     public function test_admin_can_disable_vendor_account_and_revoke_existing_tokens(): void
     {
@@ -1719,7 +1830,7 @@ class StorefrontApiTest extends TestCase
         $token = $vendor->createToken('disable-test')->plainTextToken;
 
         $this->actingAs($admin, 'sanctum')
-            ->patchJson('/api/v1/admin/users/' . $vendor->id, [
+            ->patchJson('/api/v1/admin/users/'.$vendor->id, [
                 'role' => 'Vendor',
                 'is_active' => false,
             ])
@@ -1732,17 +1843,16 @@ class StorefrontApiTest extends TestCase
             'password' => 'Password123!',
         ])->assertUnauthorized();
 
-        $this->patchJson('/api/v1/admin/users/' . $admin->id, [
+        $this->patchJson('/api/v1/admin/users/'.$admin->id, [
             'role' => 'Admin',
             'is_active' => false,
-        ])->assertUnprocessable();
+        ])->assertForbidden();
 
-        $this->patchJson('/api/v1/admin/users/' . $admin->id, [
+        $this->patchJson('/api/v1/admin/users/'.$admin->id, [
             'role' => 'Vendor',
             'is_active' => true,
-        ])->assertUnprocessable();
+        ])->assertForbidden();
     }
-
 
     public function test_vendor_cannot_read_update_or_delete_another_vendors_product(): void
     {
@@ -1752,14 +1862,14 @@ class StorefrontApiTest extends TestCase
         $productB = Product::where('vendor_id', $vendorB->id)->firstOrFail();
 
         $this->actingAs($vendorA, 'sanctum')
-            ->getJson('/api/v1/vendor/products/' . $productB->id)
+            ->getJson('/api/v1/vendor/products/'.$productB->id)
             ->assertNotFound();
 
-        $this->patchJson('/api/v1/vendor/products/' . $productB->id, [
+        $this->patchJson('/api/v1/vendor/products/'.$productB->id, [
             'name' => 'Attempted cross-store modification',
         ])->assertNotFound();
 
-        $this->deleteJson('/api/v1/vendor/products/' . $productB->id)
+        $this->deleteJson('/api/v1/vendor/products/'.$productB->id)
             ->assertNotFound();
 
         $this->assertDatabaseHas('products', [
@@ -1769,4 +1879,35 @@ class StorefrontApiTest extends TestCase
         ]);
     }
 
+    private function attachDeliveredOrderItem(User $customer, Product $product): void
+    {
+        $order = DB::table('customer_orders')->where('number', 'BG-DEMO-1001')->firstOrFail();
+        DB::table('customer_orders')->where('id', $order->id)->update([
+            'user_id' => $customer->id,
+            'status' => 'delivered',
+            'fulfillment_status' => 'delivered',
+            'delivered_at' => now(),
+        ]);
+
+        $item = DB::table('customer_order_items')
+            ->where('order_id', $order->id)
+            ->where('product_id', $product->id)
+            ->first();
+
+        if ($item) {
+            return;
+        }
+
+        $template = (array) DB::table('customer_order_items')->where('order_id', $order->id)->firstOrFail();
+        unset($template['id']);
+        $template['product_id'] = $product->id;
+        $template['variant_id'] = null;
+        $template['name'] = $product->name;
+        $template['product_slug'] = $product->slug;
+        $template['sku'] = $product->sku;
+        $template['unit_price'] = $product->base_price;
+        $template['subtotal'] = $product->base_price;
+
+        DB::table('customer_order_items')->insert($template);
+    }
 }
