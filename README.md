@@ -36,6 +36,8 @@ SANCTUM_EXPIRATION=10080
 
 Never run demo seeders against shared staging or production databases. Run `php artisan db:seed` only against a disposable local/testing database. Directly invoking an individual demo seeder is also blocked outside `local` and `testing`. The fixtures use dedicated demo accounts and records; they are not production inventory.
 
+An optional first Super Admin account can be bootstrapped by supplying `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (and optionally `SUPER_ADMIN_NAME`) to `php artisan db:seed`. These values must come from protected environment secrets; the application does not create a hard-coded default Super Admin login.
+
 ## Development catalogue and test accounts
 
 The curated storefront fixtures contain 132 products (simple and variable), 9 root categories plus children, 6 brands, 4 image-backed vendor stores, 4 collections, and 120 valid product reviews. These are demo records, not verified live inventory or production-approved vendor listings.
@@ -57,7 +59,7 @@ Do not use these accounts or fixtures in production.
 - Success envelope: `success`, `message`, `data`, optional `pagination`
 - Error envelope: `success=false`, `message`, `errors`
 - Sanctum bearer tokens for authenticated operations
-- Admin management routes require the `Admin` role
+- Admin management routes accept the `Admin` or `Super Admin` role; role and permission administration is restricted to `Super Admin`.
 - Vendor operations are scoped to the authenticated vendor
 - Customer resources are scoped to the authenticated user
 
