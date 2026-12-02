@@ -544,3 +544,14 @@ The older "Remaining implementation work" bullets above are historical snapshots
 - `npm audit` reports four high-severity transitive advisories in the legacy Prisma 6 toolchain. The suggested forced remediation upgrades Prisma to major version 7; that potentially breaking migration was not applied and remains outstanding.
 - SQL Server compatibility was not tested. No production/shared database, deployment, or GitHub Actions workflow was used.
 - This verification entry supersedes earlier historical statements above that no local checks had run or that PR #57 remained open. Implementation/release claims remain limited to the exact checks listed here.
+
+
+## Post-merge audit — 2 Dec 2026
+
+- Frontend PR #59 is merged to frontend main at 3c6fa6527c7d3168729d29b37c29822e93074b5c; backend PR #49 is merged to API main at 0f20ccf29a72c8beea665dbde3d8c9e1d02aa0c9.
+- Re-reviewed the current workflow files: frontend CI, frontend full-stack integration and backend tests are all workflow_dispatch only. No workflow was dispatched during this audit.
+- Closed stale frontend PR #58 because its 18-file deletion would remove portal pages/components already present in current main; it was superseded by the merged frontend work. Closed stale backend PR #48 because its older seeder change would roll back newer lifecycle-fixture and optional Super Admin bootstrap behavior already in current main.
+- Static review found a demo-seeder boundary gap: config defaulted demo seeding on in every non-production environment, and individual fixture seeders trusted that config when invoked directly. Follow-up API PR #50 changes the default to local/testing only, adds independent guards to all three fixture seeders, adds a staging regression test, and corrects README guidance.
+- Frontend PR #60 refreshes the stale pre-integration audit/handoff docs to describe Laravel-backed idempotent order creation and simulation-only payments accurately.
+- The recorded 2 Dec local test results above were not rerun against the final merged frontend/API main SHAs during this audit. SQL Server remains unverified. No shared/staging/production database or deployment was accessed.
+- Current release gate: review and run the regression test in API PR #50; rerun frontend/backend local suites against exact current main SHAs; test SQL Server 2022 using a disposable local instance.
