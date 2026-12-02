@@ -12,7 +12,13 @@ class StorefrontScenarioSeeder extends Seeder
 {
     public function run(): void
     {
-        if (!config('storefront.seed_demo_catalog')) return;
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('Demo fixture seeders may only run in local or testing environments.');
+
+            return;
+        }
+
+        if (! config('storefront.seed_demo_catalog')) return;
 
         DB::transaction(function (): void {
             foreach ([

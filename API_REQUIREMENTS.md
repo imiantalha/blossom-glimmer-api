@@ -1,111 +1,93 @@
-# Storefront API Requirements
+# Blossom Glimmer API Requirements and Contract Status
 
-**Frontend source:** `imiantalha/blossom-glimmer`  
-**Backend target:** `/api/v1`  
-**Contract:** JSON envelope `{ success, message, data, pagination? }`; errors use `{ success:false, message, errors }`.
+**Frontend:** imiantalha/blossom-glimmer  
+**Backend:** imiantalha/blossom-glimmer-api  
+**Base path:** /api/v1  
+**Success envelope:** { success: true, message, data, pagination? }  
+**Error envelope:** { success: false, message, errors }
 
-## Frontend service contract
+This is a current contract overview, not a substitute for the authoritative route definitions in routes/api.php or the frontend endpoint registry in lib/api/endpoints.ts. Check both before changing a route.
 
-| Domain | Method + endpoint | Auth | Backend status |
-|---|---|---:|---|
-| Auth | POST `/auth/register`, POST `/auth/register/vendor` | No | Implemented; customer/vendor Sanctum token responses |
-| Auth | POST `/auth/login` | No | Implemented; stateless token response |
-| Auth | POST `/auth/logout` | Yes | Implemented |
-| Auth | GET `/auth/me` | Yes | Implemented |
-| Auth | POST `/auth/forgot-password` | No | Implemented; requires mail configuration |
-| Auth | POST `/auth/reset-password` | No | Implemented; requires mail configuration |
-| Account | PATCH `/users/me` | Yes | Implemented |
-| Account | PATCH `/users/me/password` | Yes | Implemented |
-| Addresses | GET/POST `/users/me/addresses` | Yes | Implemented |
-| Addresses | PATCH/DELETE `/users/me/addresses/{id}` | Yes | Implemented |
-| Products | GET `/products` | No | Implemented: search, page, filters, sorting |
-| Products | GET `/products/{slug}` | No | Implemented |
-| Categories | GET `/categories` | No | Implemented: hierarchy + pagination |
-| Categories | GET `/categories/{slug}` | No | Implemented |
-| Brands | GET `/brands` | No | Implemented: pagination/search |
-| Brands | GET `/brands/{slug}` | No | Implemented |
-| Brands | GET `/brands/{slug}/products` | No | Implemented |
-| Vendors | GET `/vendors` | No | Implemented: profile + pagination/search |
-| Vendors | GET `/vendors/{slug}` | No | Implemented |
-| Vendors | GET `/vendors/{slug}/products` | No | Implemented |
-| Search | GET `/products?search=...` | No | Uses product listing endpoint |
-| Cart | GET/POST `/cart` | Yes | Implemented; authenticated carts only |
-| Cart | PATCH/DELETE `/cart/{id}` | Yes | Implemented |
-| Cart | DELETE `/cart` | Yes | Implemented |
-| Wishlist | GET/POST `/wishlist` | Yes | Implemented |
-| Wishlist | DELETE `/wishlist/{id}` | Yes | Implemented |
-| Reviews | GET `/reviews?product_id=...` | No | Implemented |
-| Reviews | POST `/reviews` | Yes | Implemented; pending moderation |
-| Orders | GET/POST `/orders` | Yes | Implemented; server-side price/stock validation, optional idempotency key |
-| Orders | GET `/orders/{id}` | Yes | Implemented; owner-scoped |
-| Collections | GET `/collections` | No | Implemented; frontend service still reads local JSON |
-| Collections | GET `/collections/{slug}` | No | Implemented |
-| Collections | GET `/collections/{slug}/products` | No | Implemented |
-| Shipping | GET `/shipping/methods` | No | Implemented; requires configured active methods |
-| Shipping | POST `/shipping/quote` | Yes | Implemented; requires configured active methods |
-| Payments | GET `/payment/methods` | No | Implemented; COD controlled by config; no card provider |
-| Shipments | POST `/admin/orders/{id}/shipment` | Admin | Implemented; order response includes tracking snapshot |
-| AI assistant | POST `/ai/product-assistant`, POST `/ai/product-assistant/stream` | Yes | Existing implementation preserved |
+## Public catalog
 
-## Additional vendor/admin contracts
+| Method + endpoint | Auth | Status / notes |
+|---|---|---|
+| GET /products, GET /products/{slug} | Public | Implemented; search, filters, sorting, pagination and detail |
+| GET /categories, GET /categories/{slug} | Public | Implemented; hierarchy retained, index paginated |
+| GET /brands, GET /brands/{slug}, GET /brands/{slug}/products | Public | Implemented; paginated listings |
+| GET /vendors, GET /vendors/{slug}, GET /vendors/{slug}/products | Public | Implemented; vendor-scoped public catalog and pagination |
+| GET /collections, GET /collections/{slug}, GET /collections/{slug}/products | Public | Implemented; collection listing/products paginated |
+| GET /reviews?product_id={id} | Public | Implemented; approved reviews, pagination and product-wide aggregates |
+| GET /shipping/methods, GET /payment/methods | Public | Implemented; active/configured methods only |
 
-- Vendor registration: POST `/auth/register/vendor`.
-- Vendor store: GET/POST/PATCH `/vendor/store/me`, `/vendor/store`.
-- Vendor products: GET/POST `/vendor/products`, GET/PATCH/DELETE `/vendor/products/{id}`, PATCH `/vendor/products/{id}/inventory`, GET `/vendor/products/options`.
-- Admin stores: GET `/admin/stores`, GET `/admin/stores/{id}`, PATCH status/commission.
-- Admin products: GET `/admin/products`, GET `/admin/products/{id}`, GET `/admin/products/options`, PATCH approval.
-- Guest cart/wishlist merge endpoints: POST `/cart/merge`, POST `/wishlist/merge`.
+## Authentication and Customer
 
-## Frontend behavior that still needs integration
+| Method + endpoint | Auth | Status / notes |
+|---|---|---|
+| POST /auth/register, POST /auth/register/vendor, POST /auth/login | Public | Implemented; Sanctum bearer token response |
+| POST /auth/logout, GET /auth/me | Authenticated | Implemented |
+| POST /auth/forgot-password, POST /auth/reset-password | Public | Implemented; mail transport required |
+| PATCH /users/me, PATCH /users/me/password | Authenticated | Implemented |
+| GET/POST /users/me/addresses, PATCH/DELETE /users/me/addresses/{id} | Authenticated | Implemented; owner-scoped |
+| GET/POST/PATCH/DELETE /cart and /cart/{id} | Customer | Implemented; server pricing and stock checks |
+| POST /cart/merge | Customer | Implemented; guest cart merge by product/variant identifiers |
+| GET/POST/DELETE /wishlist, POST /wishlist/merge | Customer | Implemented; owner-scoped and paginated |
+| POST /shipping/quote, POST /inventory/validate | Customer | Implemented; configured shipping and server inventory validation |
+| POST /coupons/validate | Customer | Implemented; server-side coupon rules |
+| GET/POST /orders, GET /orders/{id}, POST /orders/{id}/cancel | Customer | Implemented; server-calculated totals, transaction and idempotency |
+| POST /payments/intents, POST /payments/intents/{id}/confirm, GET /payments/transactions | Customer | Implemented as simulation only for mock card/wallet; no real charge |
+| GET/POST /refunds, GET/POST /returns | Customer | Implemented; ownership, eligibility and state transitions enforced |
+| POST /reviews, GET /reviews/mine, PATCH/DELETE /reviews/{id} | Customer | Implemented; delivered-purchase and moderation rules |
+| GET/POST /support/tickets, GET /support/tickets/{id}, POST /support/tickets/{id}/messages | Customer | Implemented; customer-owned tickets |
+| GET/PATCH /notifications/preferences, GET /notifications, PATCH read, POST read-all | Authenticated | Implemented; per-user preferences and paginated inbox |
 
-- `authService` still uses temporary in-memory credentials; connect it to Sanctum and persist the bearer token through `setApiAuthToken`.
-- Catalog services have a mock-mode switch but do not yet consistently fall back to mock data after API errors.
-- `collectionService`, `paymentService`, `shippingService`, `inventoryService`, and `shipmentService` currently contain local/static logic; connect them to the backend contracts where applicable.
-- `orderService.create` currently does not send a shipping method or idempotency key; update the frontend payload before requiring those values.
-- Confirm whether country/state/city selectors require an API or remain client-side reference data. The current API endpoint registry has no location endpoints.
+## Vendor
 
-## Data and persistence
+| Method + endpoint | Auth | Status / notes |
+|---|---|---|
+| GET/POST/PATCH /vendor/store, GET /vendor/store/me | Vendor + permission | Implemented; own store only |
+| GET/POST /vendor/products, GET/PATCH/DELETE /vendor/products/{id} | Vendor + granular permission | Implemented; owner-scoped |
+| GET /vendor/products/options, PATCH /vendor/products/{id}/inventory | Vendor + permission | Implemented |
+| GET/POST /vendor/catalog-requests | Vendor + permission | Implemented; approval workflow |
+| GET /vendor/orders, GET /vendor/orders/{id}, PATCH /vendor/orders/{orderId}/fulfillment | Vendor + permission | Implemented; per-vendor order-item isolation |
+| GET /vendor/analytics, GET /vendor/reviews, PATCH /vendor/reviews/{id}/reply | Vendor + permission | Implemented |
+| GET/POST /vendor/support/tickets, ticket detail/reply | Vendor | Implemented; vendor-owned tickets |
+| GET /vendor/finance/summary, GET /vendor/finance/ledger, GET/POST /vendor/finance/payouts | Vendor | Implemented; currency-aware ledger and simulated payout request |
 
-- The backend now includes tables for addresses, carts/items, wishlists, product reviews, orders/items, collections, vendor ownership/profiles, shipping methods, shipments and shipment events.
-- Storefront catalog demo fixtures were copied from frontend mock JSON into `database/seeders/data`: 132 products, 9 root categories plus child categories, 6 brands, 4 vendors, 4 collections and 120 matching reviews (72 orphan review fixtures are skipped).
-- These are **development/demo fixtures copied from the frontend mock catalogue**, not verified live inventory or real vendor business data. Production catalogue records must be supplied/approved by the business.
-- Run `php artisan db:seed` in local/dev with `STOREFRONT_SEED_DEMO_CATALOG=true`. Demo seeding is disabled by default in production.
-- Shipping methods must be configured in `shipping_methods`; no rates are fabricated. Card payments require a provider integration and verified webhooks.
+## Admin and Super Admin
 
-## Validation still required
+Admin routes generally accept Admin or Super Admin. Role/permission administration is restricted to Super Admin.
 
-- Run `php artisan migrate:fresh --seed` against SQLite and the intended production database engine.
-- Run `php artisan test`, `php artisan route:list --path=api/v1`, and PHP lint on changed files.
-- Smoke-test public catalog, auth, ownership boundaries, cart stock checks, checkout idempotency, shipping quote and shipment tracking.
-- Verify CORS, mail delivery, Sanctum expiration, role guards, media URL behavior and SQL portability.
-- GitHub Actions now runs SQLite and SQL Server 2022 suites. The first run exposed duplicate catalog migration, test logging's MongoDB dependency and a missing ODBC driver; fixes were committed and the next CI run must be checked.
+- Dashboard, reports, audit logs, customer directory and user detail/status management.
+- Vendor/store listing, detail, approval/suspension and commission management.
+- Product moderation and management; categories, brands, attributes, tags, collections and shipping methods.
+- Marketplace orders, vendor-specific fulfilment, shipments and tracking snapshots.
+- Coupons, simulated payment transactions, refund/return review and vendor payout review/process simulation.
+- Support tickets, replies, internal notes and assignment.
+- Role and permission CRUD/options, guarded for Super Admin.
 
+Exact method/path definitions and granular permissions are maintained in routes/api.php.
 
-## Additional management and guest-session APIs
+## Pagination rules
 
-| Method + endpoint | Auth | Purpose |
-|---|---:|---|
-| POST `/auth/register/vendor` | No | Register vendor account with Vendor role |
-| GET/POST/PATCH `/vendor/store/me`, `/vendor/store` | Vendor | Read/create/update own store profile |
-| GET `/admin/stores`, GET `/admin/stores/{id}` | Admin | Store moderation and detail |
-| PATCH `/admin/stores/{id}/status` | Admin | Approve, suspend or set pending |
-| PATCH `/admin/stores/{id}/commission` | Admin | Configure percentage/fixed commission |
-| GET `/vendor/products/options` | Vendor | Brands, categories, shipping methods and attributes |
-| GET/POST `/vendor/products` | Vendor | Own product list and product submission |
-| GET/PATCH/DELETE `/vendor/products/{id}` | Vendor | Own product detail, edit and archive |
-| PATCH `/vendor/products/{id}/inventory` | Vendor | Update stock for simple product or variant |
-| GET `/admin/products/options` | Admin | Product creation options |
-| GET `/admin/products`, GET `/admin/products/{id}` | Admin | Product moderation list/detail |
-| PATCH `/admin/products/{id}/approval` | Admin | Approve/reject vendor product |
-| POST `/cart/merge`, POST `/wishlist/merge` | Customer | Merge guest cart/wishlist by product slug and variant SKU |
+- Paginate public product, brand, vendor/store, category index and collection listings/products.
+- Paginate Customer orders, wishlist, reviews, returns, refunds and notifications.
+- Paginate Vendor products, orders, reviews, support and finance ledger/payout history.
+- Paginate Admin customers, products, stores, orders, reviews, support, coupons, payouts, roles/permissions and other large settings lists.
+- Preserve category hierarchy/tree responses and small bounded resources where flat pagination would break their semantics.
+- Use deterministic secondary ordering for paginated SQL queries.
 
-## Demo scenario seed
+## Provider and environment boundaries
 
-`php artisan db:seed` now creates:
-- 132 catalogue products (7 simple and 125 variable in the imported mock catalogue), with Unsplash product images, stock, variants, brands and category hierarchy.
-- 4 vendor accounts/stores, 1 demo admin and 1 demo customer.
-- Customer address, populated cart and wishlist, 1 sample order with shipment/tracking event.
-- 2 active shipping methods (standard and express) and review records.
-- Vendor products are submitted as inactive/pending until an admin approves them.
+- Cash on delivery is supported when configured. mock_card and mock_wallet are local simulation methods only.
+- No real payment charge, card PAN/CVV, wallet transfer, bank payout, carrier booking, or external tracking synchronization is performed.
+- Shipping methods/quotes are database-configured. External carrier integration requires credentials and separate approval.
+- Password reset requires mail configuration; real email/push delivery is not part of the local in-app notification workflow.
+- Demo fixture seeders are restricted to local/testing. PR #50 adds independent guards to the three fixture seeders so direct invocation cannot bypass the environment boundary.
+- Never run migrations, seeders or destructive commands against shared/staging/production databases during development.
 
-Demo credentials (local/testing only): `admin@demo.blossomglimmer.local`, `customer@demo.blossomglimmer.local`, and `vendor+<store-slug>@demo.blossomglimmer.local`; password for all is `Password123!`. Never enable demo seeding in production.
+## Recorded validation — 2 Dec 2026
+
+The repository README and completion tracker record 67 Laravel tests / 554 assertions, 202 API routes, SQLite migrations/seeding, PHP syntax checks, and Pint passing on changed files. Composer required --ignore-platform-req=ext-mongodb in that environment. SQL Server 2022 was not tested; repository-wide Pint reports pre-existing formatting issues in untouched files.
+
+These are previously recorded local results, not a fresh run against the final post-merge main SHA. Re-run against the current exact main commit before release verification. GitHub Actions are manual-dispatch only and were not dispatched during the current review.

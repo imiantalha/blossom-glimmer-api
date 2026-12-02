@@ -26,7 +26,7 @@ API base URL: `http://localhost:8000/api/v1`. Set the frontend `NEXT_PUBLIC_API_
 
 ### Environment configuration
 
-The demo catalog is enabled by default outside production. Configure these values explicitly for local development:
+Demo fixture seeding is restricted to `local` and `testing` environments. The parent database seeder and each fixture seeder independently enforce this boundary; setting the opt-in flag cannot enable demo fixtures on staging or production. For local development, use:
 
 ```env
 STOREFRONT_SEED_DEMO_CATALOG=true
@@ -34,7 +34,9 @@ STOREFRONT_COD_ENABLED=true
 SANCTUM_EXPIRATION=10080
 ```
 
-Never enable demo seeders in production. The seeders use dedicated demo accounts and fixture data; they do not deactivate unrelated catalog records or reset unrelated vendor credentials.
+Never run demo seeders against shared staging or production databases. Run `php artisan db:seed` only against a disposable local/testing database. Directly invoking an individual demo seeder is also blocked outside `local` and `testing`. The fixtures use dedicated demo accounts and records; they are not production inventory.
+
+An optional first Super Admin account can be bootstrapped by supplying `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (and optionally `SUPER_ADMIN_NAME`) to `php artisan db:seed`. These values must come from protected environment secrets; the application does not create a hard-coded default Super Admin login.
 
 ## Development catalogue and test accounts
 
@@ -57,7 +59,7 @@ Do not use these accounts or fixtures in production.
 - Success envelope: `success`, `message`, `data`, optional `pagination`
 - Error envelope: `success=false`, `message`, `errors`
 - Sanctum bearer tokens for authenticated operations
-- Admin management routes require the `Admin` role
+- Admin management routes accept the `Admin` or `Super Admin` role; role and permission administration is restricted to `Super Admin`.
 - Vendor operations are scoped to the authenticated vendor
 - Customer resources are scoped to the authenticated user
 
@@ -86,10 +88,12 @@ Do not use these accounts or fixtures in production.
 - `POST /inventory/validate`
 - `GET|POST /orders`, `GET /orders/{id}`
 - `POST /shipping/quote`
+- `POST /payments/intents`, `POST /payments/intents/{id}/confirm`, `GET /payments/transactions`
+- `GET|POST /refunds`, `GET|POST /returns`
 
 Guest cart and wishlist changes are retained locally by the frontend and merged after sign-in using product slugs and variant SKUs. Cart endpoints require authentication.
 
-Order creation recalculates prices and validates inventory on the server in a transaction. Send an `Idempotency-Key` header for safe checkout retries. COD is the only enabled payment method until a payment provider and credentials are selected. Card processing, payment webhooks, and refunds are not fabricated.
+Order creation recalculates prices and validates inventory on the server in a transaction. Send an `Idempotency-Key` header for safe checkout retries. Cash on delivery is supported; `mock_card` and `mock_wallet` are simulation-only methods. Payment intents/transactions, refunds, and returns are local marketplace workflows only: no real card is charged, no PAN/CVV is accepted or stored, and no bank transfer is made.
 
 ### Vendor and administration
 
