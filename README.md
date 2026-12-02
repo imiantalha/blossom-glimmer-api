@@ -5,6 +5,7 @@ Laravel 12 backend for the Blossom Glimmer marketplace. The canonical public web
 ## Stack
 
 - PHP 8.2+ / Laravel 12
+- PHP MongoDB extension (`ext-mongodb`), required by the declared MongoDB package dependency even when using SQLite
 - Laravel Sanctum and Spatie Laravel Permission
 - SQLite, MySQL/MariaDB, or Microsoft SQL Server 2022
 - PHPUnit / Laravel feature tests
@@ -152,7 +153,9 @@ php artisan test
 php artisan route:list --path=api/v1
 ```
 
-GitHub Actions runs the Laravel feature suite against SQLite and SQL Server 2022.
+The checked-in GitHub Actions workflow is manual-dispatch only; pushes and pull requests do not trigger it. SQL Server 2022 compatibility is not verified by the local SQLite checks described in this repository's completion tracker.
+
+Latest local verification (2 Dec 2026): 67 Laravel tests passed with 554 assertions; `route:list --path=api/v1` reported 202 routes; SQLite migration and seeding checks passed on a disposable database; and Pint passed for all changed PHP files. Repository-wide Pint still reports pre-existing formatting issues in untouched files. Composer install required `--ignore-platform-req=ext-mongodb` because the local PHP environment lacks that extension; SQL Server was not tested.
 
 ## Agent handoff
 

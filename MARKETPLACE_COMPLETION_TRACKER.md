@@ -73,7 +73,7 @@ A module is implementation-complete only when its UI, API, validation, authoriza
 - Browser tests for customer, vendor and admin scenarios against local services only.
 - Verify SQLite and SQL Server compatibility where supported.
 - Do not access staging/production or third-party databases during this work.
-- Automatic GitHub Actions triggers are manual-dispatch only on the current feature branches. Do not dispatch workflows or claim tests passed unless actually executed locally and recorded.
+- The checked-in GitHub Actions workflows are manual-dispatch only; pushes and pull requests do not trigger them. Do not dispatch workflows or claim tests passed unless actually executed locally and recorded.
 - Keep work on the existing feature branches/PRs. Do not merge or deploy until implementation is complete, the user authorizes the test phase, and the user separately approves merge/deployment.
 
 ## Initial gaps identified in the 2026-11-26 baseline audit
@@ -530,4 +530,17 @@ The older "Remaining implementation work" bullets above are historical snapshots
 - Next.js is the canonical role-aware website. The Laravel React dashboard is preserved as a legacy/internal staff portal and has not been removed.
 - Payment and payout processing remain explicitly simulated; shipping carrier tracking is manual. Real gateway/carrier providers require credentials and a separately approved integration scope.
 - Release verification remains intentionally pending: no builds, lint, tests, browser runs, migrations, seeders, CI dispatches, staging/production checks, merges or deployments have been performed on the latest commits.
-- Backend PR #47 was squash-merged into `main` on 27 Nov 2026 (merge commit `5aef8ab961537fc9a7213b2b7440f5a4e01d0dfc`). Frontend PR #57 remains open because GitHub reports merge conflicts; its feature branch is 18 commits behind `main`. Resolve the overlapping account notification/refund/support and Admin/Vendor workspace files on a branch based on current `main` before merging. Do not claim release verification complete until builds, lint, automated tests, browser tests, migrations and seeders are run in an isolated environment.
+- Backend PR #47 was squash-merged into `main` on 27 Nov 2026 (merge commit `5aef8ab961537fc9a7213b2b7440f5a4e01d0dfc`). Frontend PR #57 was not yet merged at this historical snapshot; its later merge is recorded in the verification entry below.
+
+### Isolated local verification results — 2 Dec 2026
+
+- Both verification branches were based on the latest fetched `origin/main` when work began: frontend `1704d34` and API `1e50ba0`. GitHub confirms frontend PR #57 merged on 1 Dec 2026; backend PR #47 had already merged on 27 Nov 2026. No changes were committed directly to `main`.
+- Frontend dependency installation (`npm ci`), TypeScript (`npx tsc --noEmit`), ESLint (`npm run lint`, zero warnings), unit tests (`npm test`, 4 passed), and production build (`npm run build`, 71 pages generated) passed.
+- The real-API Playwright suite passed all 18 browser scenarios against a locally seeded Laravel API and disposable SQLite database. It covered Customer, Vendor, Admin and Super Admin access, login/logout, storefront/cart/checkout, catalog operations, order/fulfilment and review moderation.
+- Laravel feature tests passed: 67 tests, 554 assertions. The suite includes API pagination and authorization, checkout/orders, fulfilment, return/refund and catalog-management coverage.
+- `php artisan route:list --path=api/v1` listed 202 routes. SQLite `migrate:fresh` and database seeding passed against a disposable local database; PHP syntax checks passed.
+- Composer's normal install could not satisfy the environment's missing `ext-mongodb`; dependencies installed with `composer install --ignore-platform-req=ext-mongodb`, and the SQLite test suite passed. Install the extension for a standard Composer install.
+- Pint passed for all changed PHP files. Repository-wide `pint --test` still reports formatting issues in untouched baseline files; those files were not reformatted as part of this task.
+- `npm audit` reports four high-severity transitive advisories in the legacy Prisma 6 toolchain. The suggested forced remediation upgrades Prisma to major version 7; that potentially breaking migration was not applied and remains outstanding.
+- SQL Server compatibility was not tested. No production/shared database, deployment, or GitHub Actions workflow was used.
+- This verification entry supersedes earlier historical statements above that no local checks had run or that PR #57 remained open. Implementation/release claims remain limited to the exact checks listed here.

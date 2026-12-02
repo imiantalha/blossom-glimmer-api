@@ -15,21 +15,26 @@ class CouponManagementController extends Controller
     {
         $query = DB::table('coupons');
         if ($request->filled('search')) {
-            $term = '%' . strtoupper(trim((string) $request->input('search'))) . '%';
+            $term = '%'.strtoupper(trim((string) $request->input('search'))).'%';
             $query->where(fn ($q) => $q->where('code', 'like', $term)->orWhere('name', 'like', $term));
         }
-        if ($request->has('is_active')) $query->where('is_active', $request->boolean('is_active'));
+        if ($request->has('is_active')) {
+            $query->where('is_active', $request->boolean('is_active'));
+        }
         $page = $query->orderByDesc('created_at')->paginate(min(max($request->integer('per_page', 20), 1), 100));
-        return ApiResponse::successResponse([
-            'data' => $page->items(),
-            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ], 'Coupons retrieved.');
+
+        return ApiResponse::paginatedDataResponse(
+            $page->items(),
+            ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'Coupons retrieved.'
+        );
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
         $id = DB::table('coupons')->insertGetId($this->values($data) + ['usage_count' => 0, 'created_at' => now(), 'updated_at' => now()]);
+
         return ApiResponse::createdResponse(DB::table('coupons')->where('id', $id)->first(), 'Coupon created.');
     }
 
@@ -39,6 +44,7 @@ class CouponManagementController extends Controller
         abort_unless($coupon, 404, 'Coupon not found.');
         $data = $this->validated($request, $id);
         DB::table('coupons')->where('id', $id)->update($this->values($data) + ['updated_at' => now()]);
+
         return ApiResponse::successResponse(DB::table('coupons')->where('id', $id)->first(), 'Coupon updated.');
     }
 
@@ -47,6 +53,7 @@ class CouponManagementController extends Controller
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
         $updated = DB::table('coupons')->where('id', $id)->update(['is_active' => $data['is_active'], 'updated_at' => now()]);
         abort_unless($updated, 404, 'Coupon not found.');
+
         return ApiResponse::successResponse(DB::table('coupons')->where('id', $id)->first(), 'Coupon status updated.');
     }
 
@@ -56,9 +63,11 @@ class CouponManagementController extends Controller
         abort_unless($coupon, 404, 'Coupon not found.');
         if ((int) $coupon->usage_count > 0) {
             DB::table('coupons')->where('id', $id)->update(['is_active' => false, 'updated_at' => now()]);
+
             return ApiResponse::successResponse(null, 'Coupon has redemption history and was disabled instead of deleted.');
         }
         DB::table('coupons')->where('id', $id)->delete();
+
         return ApiResponse::deletedResponse('Coupon deleted.');
     }
 
@@ -80,6 +89,7 @@ class CouponManagementController extends Controller
         if ($data['discount_type'] === 'percentage' && (float) $data['discount_value'] > 100) {
             throw ValidationException::withMessages(['discount_value' => ['Percentage discounts cannot exceed 100%.']]);
         }
+
         return $data;
     }
 
