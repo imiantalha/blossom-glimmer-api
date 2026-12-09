@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,10 +22,11 @@ class ReturnRequestController extends Controller
             ->select('r.*', 'o.number as order_number', 'i.name as product_name', 'i.image_url as product_image', 'rr.id as refund_request_id', 'rr.status as refund_status')
             ->paginate(min(max($request->integer('per_page', 20), 1), 100));
 
-        return ApiResponse::successResponse([
-            'data' => $page->items(),
-            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ], 'Return requests retrieved.');
+        return ApiResponse::paginatedDataResponse(
+            $page->items(),
+            ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'Return requests retrieved.'
+        );
     }
 
     public function create(Request $request)
@@ -46,7 +48,7 @@ class ReturnRequestController extends Controller
             abort_unless($order, 404, 'Order not found.');
             abort_unless($order->status === 'delivered' || $order->fulfillment_status === 'delivered', 422, 'Only delivered orders can be returned.');
             $deliveredAt = $order->delivered_at ?: $order->updated_at;
-            abort_if(now()->greaterThan(\Illuminate\Support\Carbon::parse($deliveredAt)->addDays(30)), 422, 'The 30-day return window has expired.');
+            abort_if(now()->greaterThan(Carbon::parse($deliveredAt)->addDays(30)), 422, 'The 30-day return window has expired.');
 
             $item = DB::table('customer_order_items')
                 ->where('id', $data['order_item_id'])
@@ -80,7 +82,7 @@ class ReturnRequestController extends Controller
                 'user_id' => $request->user()->id,
                 'type' => 'return.requested',
                 'title' => 'Return request submitted',
-                'message' => 'Your return request for ' . $item->name . ' is awaiting marketplace review.',
+                'message' => 'Your return request for '.$item->name.' is awaiting marketplace review.',
                 'action_url' => '/account/returns',
                 'data' => json_encode(['return_id' => $id, 'order_id' => $order->id]),
                 'created_at' => now(), 'updated_at' => now(),
@@ -99,17 +101,20 @@ class ReturnRequestController extends Controller
             ->leftJoin('users as a', 'a.id', '=', 'r.reviewed_by')
             ->select('r.*', 'o.number as order_number', 'o.currency', 'i.name as product_name', 'i.image_url as product_image', 'u.name as customer_name', 'u.email as customer_email', 'a.name as reviewer_name');
 
-        if ($request->filled('status')) $query->where('r.status', $request->string('status')->toString());
+        if ($request->filled('status')) {
+            $query->where('r.status', $request->string('status')->toString());
+        }
         if ($request->filled('search')) {
-            $term = '%' . trim((string) $request->input('search')) . '%';
+            $term = '%'.trim((string) $request->input('search')).'%';
             $query->where(fn ($q) => $q->where('o.number', 'like', $term)->orWhere('i.name', 'like', $term)->orWhere('u.email', 'like', $term));
         }
         $page = $query->orderByDesc('r.created_at')->paginate(min(max($request->integer('per_page', 20), 1), 100));
 
-        return ApiResponse::successResponse([
-            'data' => $page->items(),
-            'pagination' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ], 'Marketplace return requests retrieved.');
+        return ApiResponse::paginatedDataResponse(
+            $page->items(),
+            ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'Marketplace return requests retrieved.'
+        );
     }
 
     public function review(Request $request, int $id)
@@ -134,13 +139,14 @@ class ReturnRequestController extends Controller
             ]);
             DB::table('marketplace_notifications')->insert([
                 'user_id' => $return->user_id,
-                'type' => 'return.' . $status,
+                'type' => 'return.'.$status,
                 'title' => $status === 'approved' ? 'Return request approved' : 'Return request declined',
                 'message' => $status === 'approved' ? 'Your return request was approved. Follow the return instructions provided by support.' : 'Your return request was declined. Review the decision note or contact support.',
                 'action_url' => '/account/returns',
                 'data' => json_encode(['return_id' => $id, 'order_id' => $return->order_id]),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+
             return ApiResponse::successResponse(DB::table('return_requests')->where('id', $id)->first(), 'Return decision recorded.');
         });
     }
@@ -149,15 +155,19 @@ class ReturnRequestController extends Controller
     {
         $data = $request->validate(['status' => ['required', 'in:received,completed']]);
 
-        return DB::transaction(function () use ($request, $id, $data) {
+        return DB::transaction(function () use ($id, $data) {
             $return = DB::table('return_requests')->where('id', $id)->lockForUpdate()->first();
             abort_unless($return, 404, 'Return request not found.');
             $allowed = $data['status'] === 'received' ? $return->status === 'approved' : $return->status === 'received';
             abort_unless($allowed, 409, $data['status'] === 'received' ? 'Only approved returns can be marked received.' : 'Only received returns can be completed.');
 
             $updates = ['status' => $data['status'], 'updated_at' => now()];
-            if ($data['status'] === 'received') $updates['received_at'] = now();
-            if ($data['status'] === 'completed') $updates['completed_at'] = now();
+            if ($data['status'] === 'received') {
+                $updates['received_at'] = now();
+            }
+            if ($data['status'] === 'completed') {
+                $updates['completed_at'] = now();
+            }
 
             $refundId = null;
             if ($data['status'] === 'completed') {
@@ -176,7 +186,7 @@ class ReturnRequestController extends Controller
                     'user_id' => $return->user_id,
                     'return_request_id' => $id,
                     'amount' => $refundAmount,
-                    'reason' => 'Return completed: ' . $return->reason,
+                    'reason' => 'Return completed: '.$return->reason,
                     'status' => 'pending',
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -185,7 +195,7 @@ class ReturnRequestController extends Controller
                     'user_id' => $return->user_id,
                     'type' => 'refund.requested',
                     'title' => 'Return refund submitted for review',
-                    'message' => 'A refund request of ' . number_format($refundAmount, 2) . ' ' . $order->currency . ' was created after your return was completed.',
+                    'message' => 'A refund request of '.number_format($refundAmount, 2).' '.$order->currency.' was created after your return was completed.',
                     'action_url' => '/account/refunds',
                     'data' => json_encode(['refund_id' => $refundId, 'return_id' => $id, 'order_id' => $order->id]),
                     'created_at' => now(), 'updated_at' => now(),
@@ -196,13 +206,14 @@ class ReturnRequestController extends Controller
 
             DB::table('marketplace_notifications')->insert([
                 'user_id' => $return->user_id,
-                'type' => 'return.' . $data['status'],
+                'type' => 'return.'.$data['status'],
                 'title' => $data['status'] === 'received' ? 'Returned item received' : 'Return completed',
                 'message' => $data['status'] === 'received' ? 'The marketplace has recorded receipt of your returned item.' : 'Your return request has been completed. Any applicable refund is handled separately.',
                 'action_url' => '/account/returns',
                 'data' => json_encode(['return_id' => $id, 'order_id' => $return->order_id]),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
+
             return ApiResponse::successResponse([
                 'return' => DB::table('return_requests')->where('id', $id)->first(),
                 'refund_request_id' => $refundId,
