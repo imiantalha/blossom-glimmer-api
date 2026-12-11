@@ -16,6 +16,13 @@ class EmailAttachment extends Model
         'size',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'size' => 'integer',
+        ];
+    }
+
     public function emailLog(): BelongsTo
     {
         return $this->belongsTo(EmailLog::class);
