@@ -13,7 +13,16 @@ class VendorProfile extends Model
         'description',
         'image_url',
         'rating',
-        'review_count', 'name', 'banner_url', 'email', 'phone', 'status', 'commission_type', 'commission_value', 'approved_at', 'deleted_at',
+        'review_count',
+        'name',
+        'banner_url',
+        'email',
+        'phone',
+        'status',
+        'commission_type',
+        'commission_value',
+        'approved_at',
+        'deleted_at',
     ];
 
     protected function casts(): array
