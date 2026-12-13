@@ -20,6 +20,14 @@ class Media extends Model
         'height',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'width' => 'integer',
+            'height' => 'integer',
+        ];
+    }
+
     public function products(): BelongsToMany
     {
         return $this->belongsToMany(Product::class)->withPivot('sort_order');
