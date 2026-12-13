@@ -15,7 +15,10 @@ class AuditLog extends Model
 
     protected function casts(): array
     {
-        return ['metadata' => 'array'];
+        return [
+            'status_code' => 'integer',
+            'metadata' => 'array',
+        ];
     }
 
     public function actor(): BelongsTo
