@@ -20,7 +20,13 @@ class StorefrontDemoSeeder extends Seeder
 
     public function run(): void
     {
-        if (!config('storefront.seed_demo_catalog')) {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('Demo fixture seeders may only run in local or testing environments.');
+
+            return;
+        }
+
+        if (! config('storefront.seed_demo_catalog')) {
             $this->command?->info('Storefront demo catalog seeding is disabled.');
             return;
         }
