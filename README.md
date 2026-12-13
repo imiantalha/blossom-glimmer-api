@@ -26,7 +26,7 @@ API base URL: `http://localhost:8000/api/v1`. Set the frontend `NEXT_PUBLIC_API_
 
 ### Environment configuration
 
-The demo catalog is enabled by default outside production. Configure these values explicitly for local development:
+Demo fixture seeding is restricted to `local` and `testing` environments. The parent database seeder and each fixture seeder independently enforce this boundary; setting the opt-in flag cannot enable demo fixtures on staging or production. For local development, use:
 
 ```env
 STOREFRONT_SEED_DEMO_CATALOG=true
@@ -34,7 +34,7 @@ STOREFRONT_COD_ENABLED=true
 SANCTUM_EXPIRATION=10080
 ```
 
-Never enable demo seeders in production. The seeders use dedicated demo accounts and fixture data; they do not deactivate unrelated catalog records or reset unrelated vendor credentials.
+Never run demo seeders against shared staging or production databases. Run `php artisan db:seed` only against a disposable local/testing database. Directly invoking an individual demo seeder is also blocked outside `local` and `testing`. The fixtures use dedicated demo accounts and records; they are not production inventory.
 
 ## Development catalogue and test accounts
 
