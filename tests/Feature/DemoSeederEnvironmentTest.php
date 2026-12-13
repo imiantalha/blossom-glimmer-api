@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Database\\Seeders\\MarketplaceLifecycleDemoSeeder;
-use Database\\Seeders\\StorefrontDemoSeeder;
-use Database\\Seeders\\StorefrontScenarioSeeder;
-use Illuminate\\Support\\Facades\\DB;
-use Tests\\TestCase;
+use Database\Seeders\MarketplaceLifecycleDemoSeeder;
+use Database\Seeders\StorefrontDemoSeeder;
+use Database\Seeders\StorefrontScenarioSeeder;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 class DemoSeederEnvironmentTest extends TestCase
 {
