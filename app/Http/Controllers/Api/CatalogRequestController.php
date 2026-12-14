@@ -143,7 +143,11 @@ class CatalogRequestController extends Controller
             $entity = null;
             if ($data['decision'] === 'approve') {
                 $details = $catalogRequest->details ?? [];
-                $table = $catalogRequest->type === 'brand' ? 'brands' : 'categories';
+                $table = match ($catalogRequest->type) {
+                    'brand' => 'brands',
+                    'category' => 'categories',
+                    'tag' => 'tags',
+                };
                 if (DB::table($table)->where('slug', $catalogRequest->slug)->exists()) {
                     abort(409, 'The requested catalog URL is already in use. Edit the request before approving it.');
                 }
