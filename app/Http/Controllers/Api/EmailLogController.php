@@ -26,7 +26,7 @@ class EmailLogController extends Controller
                 });
             })
             ->latest()
-            ->paginate($request->integer('per_page', 15));
+            ->paginate(min(max($request->integer('per_page', 15), 1), 100));
 
         return ApiResponse::paginatedResponse(
             EmailLogResource::collection($logs),
