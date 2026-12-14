@@ -51,8 +51,13 @@ class CouponManagementController extends Controller
     public function updateStatus(Request $request, int $id)
     {
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
-        $updated = DB::table('coupons')->where('id', $id)->update(['is_active' => $data['is_active'], 'updated_at' => now()]);
-        abort_unless($updated, 404, 'Coupon not found.');
+        $coupon = DB::table('coupons')->where('id', $id)->first();
+        abort_unless($coupon, 404, 'Coupon not found.');
+
+        DB::table('coupons')->where('id', $id)->update([
+            'is_active' => $data['is_active'],
+            'updated_at' => now(),
+        ]);
 
         return ApiResponse::successResponse(DB::table('coupons')->where('id', $id)->first(), 'Coupon status updated.');
     }
