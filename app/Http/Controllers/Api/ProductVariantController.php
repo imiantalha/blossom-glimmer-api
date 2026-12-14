@@ -15,6 +15,11 @@ use Illuminate\Http\Request;
 
 class ProductVariantController extends Controller
 {
+    private function ensureVariantBelongsToProduct(Product $product, ProductVariant $variant): void
+    {
+        abort_unless((int) $variant->product_id === (int) $product->id, 404);
+    }
+
     public function __construct(
         protected ProductVariantService $variantService
     ) {
@@ -44,6 +49,7 @@ class ProductVariantController extends Controller
 
     public function show(Product $product, ProductVariant $variant): JsonResponse
     {
+        $this->ensureVariantBelongsToProduct($product, $variant);
         $variant = $this->variantService->find($variant);
 
         return ApiResponse::successResponse(
@@ -57,6 +63,7 @@ class ProductVariantController extends Controller
         Product $product,
         ProductVariant $variant
     ): JsonResponse {
+        $this->ensureVariantBelongsToProduct($product, $variant);
         $variant = $this->variantService->update($variant, $request->validated());
 
         return ApiResponse::successResponse(
@@ -67,6 +74,7 @@ class ProductVariantController extends Controller
 
     public function destroy(Product $product, ProductVariant $variant): JsonResponse
     {
+        $this->ensureVariantBelongsToProduct($product, $variant);
         $this->variantService->delete($variant);
 
         return ApiResponse::deletedResponse(
