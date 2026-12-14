@@ -12,6 +12,11 @@ class AuditLogController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $query = AuditLog::query()->with('actor:id,name,email');
 
         if ($request->filled('actor_id')) {
